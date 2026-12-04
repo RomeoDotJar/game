@@ -1,6 +1,6 @@
 //const PIXI = require('pixi.js')
 
-const version = 'v1.13.5';
+const version = 'v1.14';
 console.log(version);
 
 const app = new PIXI.Application()
@@ -25,14 +25,17 @@ const fnts = ['Arial','Verdana','Tahoma','Trebuchet MS','Times New Roman','Georg
 
 const cellTypes = [
     {id:'basic',w:1000},
-    {id:'bombRow',w:150},
-    {id:'bombCol',w:150},
-    {id:'mystery',w:90},
-    {id:'damageBoost',w:140}
+    {id:'bombRow',w:100},
+    {id:'bombCol',w:100},
+    {id:'mystery',w:60},
+    {id:'damageBoost',w:60},
+    {id:'infinity',w:6},
+    {id:'barrier',w:3/1000},
+    {id:'killBlock',w:1}
 ]
 const specialTypes = [
     {id:'damageInc',freq:15},
-    {id:'ballsInc+',freq:10},
+    {id:'ballsInc+',freq:12},
     {id:'ballsInc',freq:3}
 ]
 var cellFont = fnts.at(0);
@@ -60,6 +63,57 @@ function getEmptyCell(r,c) {
     }
 }
 
+// chosenType and chosenC are for reserved special cells, like INC cells, so that they are guaranteed to occupy a certain spot.
+// c is the column of the spawned cell (I think? honestly who the hell knows at this point).
+function getCellOfType(chosenType, chosenC = -1, c) {
+    const cell = getEmptyCell(0,c);
+    cell.c = c;
+    cell.r = 0;
+    cell.dead = false;
+
+    if (c!=chosenC && Math.floor(Math.random()*(4+difficulty/90)-2)>0) {
+        cell.power = Math.ceil(Math.random()*(difficulty/10+1)+difficulty/5);
+
+        let maxW = 0;
+        for (let i=0;i<cellTypes.length;i++) maxW+=cellTypes.at(i).w;
+
+        let roll = Math.floor(Math.random()*maxW);
+        let margin = 0;
+        for (let i=0;i<cellTypes.length;i++) {
+            let type = cellTypes.at(i);
+            margin+=type.w;
+            if (roll<margin) {
+                cell.type=type.id;
+                break;
+            }
+        }
+    }
+    else if (chosenC===c) {
+        cell.power = Math.ceil(Math.random()*(difficulty/10+1)+difficulty/5);
+        cell.type=chosenType.id ?? chosenType;
+    }
+        
+    switch(cell.type) {
+        case 'infinity':
+            cell.power=Math.pow(2,30);
+            break;
+        case 'barrier':
+            cell.power*=0.75;
+            break;
+        case 'damageBoost':
+        case 'bombRow':
+        case 'bombCol':
+            cell.power=Math.ceil(cell.power/3);
+            break;
+        case 'ballsInc':
+        case 'ballsInc+':
+        case 'damageInc':
+            cell.power=Math.ceil(round/20);
+            break;
+    }
+    return cell;
+}
+
 let elapsed = 0.0;
 
 let ballTick = 0.0;
@@ -77,6 +131,7 @@ let ballsOut = [];// {}
 let ballR = 10;
 
 var ballSpdB;
+var ballSpdBFaster;
 var ballSpdBFast;
 var ballSpdBNormal;
 var ballSpd;
@@ -216,6 +271,8 @@ function updateText() {
     bestST.x=origX+ftsz/2;
 }
 
+let debugUI = new DebugUI();
+
 function setupText() {
     app.stage.getChildByLabel('guiTexts').removeChildren();
     app.stage.getChildByLabel('cellTexts').removeChildren();
@@ -224,7 +281,7 @@ function setupText() {
     const vt0 = new PIXI.BitmapText({
         text: version,
         style: {
-            fontFamily: fnts.at(7),
+            fontFamily: fnts.at(7)+",Arial",
             fontSize: ftsz,
             align: 'left',
         }
@@ -473,8 +530,9 @@ function initAll() {
     round=0;
     ballsOut = [];// {}
 
-    ballSpdB=13;
-    ballSpdBFast=ballSpdB*3;
+    ballSpdB=17;
+    ballSpdBFast=ballSpdB*2;
+    ballSpdBFaster=ballSpdBFast*2;
     ballSpdBNormal=ballSpdB;
     ballDmg = 1;
 
@@ -494,6 +552,59 @@ function initAll() {
     fillGrid();
     fillCellTs();
     drawGrid();
+
+    let cellToSpawn = '';
+    debugUI.addInputField("Spawn what?", cellToSpawn, (newValue) => {
+        newValue = newValue.toLowerCase();
+        for (const {id} of cellTypes) {
+            const name = id.toString().toLowerCase();
+            if (name === newValue) {
+                cellToSpawn = id.toString();
+                debugUI.updateField("Chosen to spawn", name.toUpperCase());
+                return;
+            }
+        }
+        for (const {id} of specialTypes) {
+            const name = id.toString().toLowerCase();
+            if (name === newValue) {
+                cellToSpawn = id.toString();
+                debugUI.updateField("Chosen to spawn", name.toUpperCase());
+                return;
+            }
+        }
+        for (const {id} of cellTypes) {
+            const name = id.toString().toLowerCase();
+            if (name.indexOf(newValue) !== -1) {
+                cellToSpawn = id.toString();
+                debugUI.updateField("Chosen to spawn", name.toUpperCase());
+                return;
+            }
+        }
+        for (const {id} of specialTypes) {
+            const name = id.toString().toLowerCase();
+            if (name.indexOf(newValue) !== -1) {
+                cellToSpawn = id.toString();
+                debugUI.updateField("Chosen to spawn", name.toUpperCase());
+                return;
+            }
+        }
+        debugUI.updateField("Chosen to spawn", "???");
+    });
+    debugUI.addButton("Spawn", () => {
+        if (!cellToSpawn)
+            return;
+        let c = Math.floor(Math.random()*grid[0].length);
+        if (grid[0][c].type === cellToSpawn) {
+            c = 0;
+            while (c+1<gridW && grid[0][c].type === cellToSpawn) {
+                c++;
+            }
+        }
+        grid[0][c] = getCellOfType(cellToSpawn, c, c);
+        grid[0][c].power/=1.5;
+
+        console.log(c, grid[0][c], cellToSpawn);
+    });
 }
 
 //const PIXI = require('pixi.js')
@@ -513,10 +624,10 @@ function drawGui(d) {
     let rOffset;
 
     // score text
-    yOffset = Math.sin(scoreTick*.08+elapsed*2)*ftsz/11;
-    xOffset = Math.cos(scoreTick*.08+elapsed)*ftsz/4;
+    yOffset = Math.sin(scoreTick*.05+elapsed*2.5)*ftsz/11;
+    xOffset = Math.cos(scoreTick*.05+elapsed*1.25)*ftsz/4;
 
-    rOffset = Math.sin(scoreTick*.12+elapsed)/10;
+    rOffset = Math.sin(scoreTick*.08+elapsed*1.25)/10;
 
     scoreT[0].text='счёт: '+Math.floor(score)
     scoreT[0].style.fontSize=ftsz*.95*(1+Math.min(2,scoreTScale));
@@ -533,10 +644,10 @@ function drawGui(d) {
     scoreTScale-=Math.min(1,scoreTScale*6*d);
 
     // RTA text
-    yOffset = Math.cos(rtaTick*.2+elapsed)*ftsz/20;
-    xOffset = Math.sin(rtaTick*.2+elapsed/2)*ftsz/8-ftsz*.1;
+    yOffset = Math.cos(rtaTick*.2+elapsed*1.25)*ftsz/20;
+    xOffset = Math.sin(rtaTick*.2+elapsed/1.5)*ftsz/8-ftsz*.1;
 
-    rOffset = Math.cos(rtaTick*.3+elapsed)/20-.1;
+    rOffset = Math.cos(rtaTick*.3+elapsed*1.25)/20-.1;
 
     let rowsToAddTScale=Math.abs(Math.sin(rtaTick*.3+elapsed*(3+rtaTick/80)))*.15;
     let dangerStr='';
@@ -566,10 +677,10 @@ function drawGui(d) {
 
     let balls = ballsIn+toBeLaunched[2]+ballsOut.length;;
 
-    yOffset = Math.cos(balls*.4+elapsed*1.2)*ftsz/20;
-    xOffset = Math.sin(balls*.4+elapsed*1.5)*ftsz/8+ftsz*.1;
+    yOffset = Math.cos(balls*.4+elapsed*1.5)*ftsz/20;
+    xOffset = Math.sin(balls*.4+elapsed*1.8)*ftsz/8+ftsz*.1;
 
-    rOffset = Math.cos(balls*3+ballsOut.length*.2+elapsed*2)/20+.1;
+    rOffset = Math.cos(balls*3+ballsOut.length*.1+elapsed*2.5)/20+.1;
 
     ballsInT[0].text='шары:\n'+balls+' x'+ballDmg;
     ballsInT[0].style.fontSize=ftsz*.9;
@@ -577,7 +688,7 @@ function drawGui(d) {
     ballsInT[0].x=origX+unit/3+xOffset*1.2;
     ballsInT[0].y=origY-ftsz*1.7+ftsz/13.7+yOffset;
     ballsInT[0].rotation=rOffset;
-ballsIn 
+    
     ballsInT[1].text='шары:\n'+balls+' x'+ballDmg;
     ballsInT[1].style.fontSize=ftsz*.9;
     ballsInT[1].x=origX+unit/3+xOffset;
@@ -614,6 +725,11 @@ function drawCells(d) {
                     cellCol0=0x000011;
                     cellCol1=0x131320;
                     break;
+                case 'barrier':
+                    cellCol0=0x000011;
+                    cellCol1=0xAAAAFF;
+                    cellFlashCol=0x22FFFF;
+                    break;
                 case 'bombCol':
                 case 'bombRow':
                     cellCol0=0x000011;
@@ -632,6 +748,18 @@ function drawCells(d) {
                     cellCol1=0x001100;
                     cellFlashCol=0x22FF55;
                     break;
+                case 'infinity':
+                    cellCol0=0xEEEEFF;
+                    cellCol1=0xFFFFFF;
+                    cellFlashCol=0x000000;
+                    cellTextCol=0x000000;
+                    break;
+                case 'killBlock':
+                    cellCol0=0xFF0000;
+                    cellCol1=0xFF5555;
+                    cellFlashCol=0xFFFFFF;
+                    cellTextCol=0x000000;
+                    break;
             }
 
             if (cell.power>0) {
@@ -642,11 +770,17 @@ function drawCells(d) {
                         case 'mystery':
                             text.text='?';
                             break;
+                        case 'infinity':
+                            text.text='ꝏ';
+                            break;
+                        case 'killBlock':
+                            text.text='⚠︎'+Math.ceil(cell.power);
+                            break;
                         default:
                             text.text=Math.ceil(cell.power);
                     }
                     if (text.style!=undefined)
-                        text.style.fontSize=ftszcell-Math.ceil(cell.power).toString().length*3;
+                        text.style.fontSize=ftszcell-text.text.length*3;
                     text.x=origX+unit/2+unit*c;
                     text.y=origY+unit/2+unit*i;
                 }
@@ -677,18 +811,18 @@ function drawCells(d) {
                     case 'damageBoost':
                         graph
                           .poly([
-                            new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit/2-cellGap-cellBorderWidth*2+unit*c, origY+cellBorderWidth+cellGap/2+unit*i),
-                            new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i),
-                            new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i)
+                            new PIXI.Point(origX+unit*c+unit/2, origY+cellBorderWidth+cellGap/2+unit*i),
+                            new PIXI.Point(origX+cellBorderWidth+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i),
+                            new PIXI.Point(origX-cellBorderWidth+unit*c+unit, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i)
                             ])
                           .fill(cellCol1);
                         break;
                     case 'damageInc':
                         graph
                           .poly([
-                            new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit/2-cellGap-cellBorderWidth*2+unit*c, origY+cellBorderWidth+cellGap/2+unit*i),
-                            new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i),
-                            new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i)
+                            new PIXI.Point(origX+unit*c+unit/2, origY+cellBorderWidth+cellGap/2+unit*i),
+                            new PIXI.Point(origX+cellBorderWidth+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i),
+                            new PIXI.Point(origX-cellBorderWidth+unit*c+unit, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i)
                             ])
                           .fill(cellCol1);
                         break;
@@ -703,6 +837,23 @@ function drawCells(d) {
                             new PIXI.Point(origX+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*c, origY+cellBorderWidth+cellGap/2+unit-cellGap-cellBorderWidth*2+unit*i)
                             ])
                           .fill(cellCol1,.3);
+                        break;
+                    case 'barrier':
+                        graph
+                        .poly([
+                            new PIXI.Point(origX+cellBorderWidth+unit*c, origY-cellBorderWidth+cellGap/2+unit*i+unit/4),
+                            new PIXI.Point(origX+unit*c+unit/2-unit/3, origY-cellBorderWidth+cellGap/2+unit*i+unit/1.5),
+
+                            new PIXI.Point(origX+unit*c+unit/2, origY-cellBorderWidth+cellGap/2+unit*i+unit),
+
+                            new PIXI.Point(origX+unit*c+unit/2+unit/3, origY-cellBorderWidth+cellGap/2+unit*i+unit/1.5),
+                            new PIXI.Point(origX-cellBorderWidth+unit*c+unit, origY-cellBorderWidth/2+cellGap/2+unit*i+unit/4),
+
+                            new PIXI.Point(origX+unit*c+unit/2+unit/4, origY-cellBorderWidth/2+cellGap/2+unit*i+unit/6),
+                            new PIXI.Point(origX+unit*c+unit/2, origY+cellBorderWidth+cellGap/2+unit*i),
+                            new PIXI.Point(origX+unit*c+unit/2-unit/4, origY-cellBorderWidth/2+cellGap/2+unit*i+unit/6)
+                            ])
+                        .fill(cellCol1, Math.abs(Math.sin(elapsed*5))*.4+.6);
                         break;
                     case 'ballsInc':
                         graph
@@ -862,6 +1013,7 @@ function addScore(pts) {
 function special(cell) {
     switch (cell.type) {
         case 'mystery':
+        case 'shield':
             addScore(1);
         case 'basic':
             addScore(1);
@@ -876,9 +1028,11 @@ function special(cell) {
             for (let r=0;r<grid.length;r++) {
                 if (r!=cell.r) {
                     let cell0 = grid.at(r).at(cell.c);
-                    let debuff = (cell0.power>0?(cell0.type.includes('bomb')?0:(cell0.power>1?1:0)):-100);
-                    let atk = Math.min(cell0.power-debuff);
-                    hit(cell.hitBy, cell0, atk);
+                    if (cell0.type!='infinity' && cell0.type!='killBlock') {
+                        let debuff = (cell0.power>0?(cell0.type.includes('bomb')?0:(cell0.power>1?1:0)):-100);
+                        let atk = Math.min(cell0.power-debuff);
+                        hit(cell.hitBy, cell0, atk);
+                    }
                 }
             }
             break;
@@ -886,50 +1040,77 @@ function special(cell) {
             for (let c=0;c<grid.at(cell.r).length;c++) {
                 if (c!=cell.c) {
                     let cell0 = grid.at(cell.r).at(c);
-                    let debuff = (cell0.power>0?(cell0.type.includes('bomb')?0:(cell0.power>1?1:0)):-100);
-                    let atk = Math.max(0, Math.min(cell0.power-debuff));
-                    hit(cell.hitBy, cell0, atk);
+                    if (cell0.type!='infinity' && cell0.type!='killBlock') {
+                        let debuff = (cell0.power>0?(cell0.type.includes('bomb')?0:(cell0.power>1?1:0)):-100);
+                        let atk = Math.max(0, Math.min(cell0.power-debuff));
+                        hit(cell.hitBy, cell0, atk);
+                    }
                 }
             }
             break;
-            case 'ballsInc':
-                for (let i=0; i<1; i++) {
-                    if (cell.hitBy!=null && cell.hitBy!=undefined) {
-                        let ball = cell.hitBy;
-                        let b = getEmptyBall(-ball.xV*1.2,-ball.yV*1.2);
-                        b.x=ball.x;
-                        b.y=ball.y;
-                        b.type = 'generated';
-                        ballsOut.push(b);
-                    }
+        case 'ballsInc':
+            for (let i=0; i<1; i++) {
+                if (cell.hitBy!=null && cell.hitBy!=undefined) {
+                    let ball = cell.hitBy;
+                    let b = getEmptyBall(-ball.xV*1.2,-ball.yV*1.2);
+                    b.x=ball.x;
+                    b.y=ball.y;
+                    b.type = 'generated';
+                    ballsOut.push(b);
                 }
-                break;
-            case 'ballsInc+':
-                for (let i=0; i<Math.ceil(round/10)*2; i++) {
-                    if (cell.hitBy!=null && cell.hitBy!=undefined) {
-                        let ball = cell.hitBy;
-                        let b = getEmptyBall(-ball.xV*1.2,-ball.yV*1.2);
-                        b.x=ball.x+(Math.random()-.5)*i;
-                        b.y=ball.y+(Math.random()-.5)*i;
-                        b.type = 'generated';
-                        ballsOut.push(b);
-                    }
+            }
+            break;
+        case 'ballsInc+':
+            for (let i=0; i<4; i++) {
+                if (cell.hitBy!=null && cell.hitBy!=undefined) {
+                    let ball = cell.hitBy;
+                    let b = getEmptyBall(-ball.xV*1.2,-ball.yV*1.2);
+                    b.x=ball.x+(Math.random()-.5)*i*3;
+                    b.y=ball.y+(Math.random()-.5)*i*3;
+                    b.type = 'generated';
+                    ballsOut.push(b);
                 }
-                break;
-            case 'damageInc':
-                ballDmg+=.5;
+            }
+            break;
+        case 'damageInc':
+            ballDmg+=.5;
+            break;
+        case 'killBlock':
+            initAll();
     }
 }
 
 function hit(ball, cell, dmg) {
-    cell.hitBy=ball;
-    let power0= cell.power;
-    cell.power=Math.max(0, cell.power-dmg);
-    cell.flash=Math.min(.7, cell.flash+dmg*.3+.1);
-    addScore(Math.max(0,power0-cell.power));
+    let shielded=undefined;
 
-    if (cell.type!='' && ball!=undefined && ball!=null) {
-        ;
+    // Barrier protection check
+    if (cell.type!=='barrier') {
+        for (let c=0;c<gridW;c++) {
+            if (c!==cell.c) {
+                let cell0 = grid.at(cell.r).at(c);
+                console.log(cell0.type);
+                if (cell0.type==='barrier' && !cell0.dead) {
+                    shielded=cell0;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (shielded===undefined) {
+        cell.hitBy=ball;
+        let power0= cell.power;
+        cell.power=Math.max(0, cell.power-dmg);
+        cell.flash=Math.min(.7, cell.flash+dmg*.3+.1);
+        addScore(Math.max(0,power0-cell.power));
+    
+        if (cell.type!='' && ball!=undefined && ball!=null) {
+            ; // ????????????????????
+        }
+    }
+    else {
+        // Redirect hit
+        hit(ball, shielded, dmg);
     }
 }
 
@@ -1077,11 +1258,13 @@ function isEmpty() {
 }
 
 let ticks = 0;
+let difficulty = 1;
 app.ticker.add((ticker) => {
-    let d = Math.min(1/30, ticker.deltaTime/60);
+    //console.log(ticker.FPS)
+    let d = Math.min(1/ticker.FPS*2, ticker.deltaTime/ticker.FPS);
     elapsed += d;
     // i*6+(1+i)*i/20
-    let difficulty=Math.max(1, round*6-4)+(round+1)*round/18;
+    difficulty=Math.max(1, round*6-4)+(round+1)*round/20;
 
     if (md) aim();
 
@@ -1144,7 +1327,7 @@ app.ticker.add((ticker) => {
         let lastRow = grid.at(-2);
         if (lastRow!=undefined) {
             for (let i=0;i<lastRow.length;i++) {
-                if (lastRow.at(i).power>0) {
+                if (lastRow.at(i).power>0 && lastRow.at(i).type!='infinity' && lastRow.at(i).type!='killBlock') {
                     initAll();
                     return;
                 }
@@ -1154,7 +1337,7 @@ app.ticker.add((ticker) => {
         rowsToAdd--;
         round++;
         lastRoundTime=elapsed;
-        if ((round+10)%20==0) {
+        if ((round+15)%25==0) {
             gridW=Math.min(gridW+1, 16);
             gridH=Math.min(gridH+1, 18);
             fillGrid();
@@ -1185,44 +1368,7 @@ app.ticker.add((ticker) => {
             }
             let r = [];
             for(let c=0;c<grid.at(0).length;c++) {
-                let cell = getEmptyCell(0,c);
-                cell.c = c;
-                cell.r = 0;
-                cell.dead = false;
-
-                if (c!=chosenC && Math.floor(Math.random()*(4+difficulty/90)-2)>0) {
-                    cell.power = Math.ceil(Math.random()*(difficulty/10+1)+difficulty/5);
-
-                    let maxW = 0;
-                    for (let i=0;i<cellTypes.length;i++) maxW+=cellTypes.at(i).w;
-
-                    let roll = Math.floor(Math.random()*maxW);
-                    let margin = 0;
-                    for (let i=0;i<cellTypes.length;i++) {
-                        let type = cellTypes.at(i);
-                        margin+=type.w;
-                        if (roll<margin) {
-                            cell.type=type.id;
-                            break;
-                        }
-                    }
-                }
-                else if (chosenC==c) {
-                    cell.type=chosenType.id;
-                }
-                    
-                switch(cell.type) {
-                    case 'damageBoost':
-                    case 'bombRow':
-                    case 'bombCol':
-                        cell.power=Math.ceil(cell.power/3);
-                        break;
-                    case 'ballsInc':
-                    case 'ballsInc+':
-                    case 'damageInc':
-                        cell.power=Math.ceil(round/20);
-                        break;
-                }
+                let cell = getCellOfType(chosenType, chosenC, c);
                 r.push(cell);
             }
             grid[0]=r;
@@ -1234,12 +1380,18 @@ app.ticker.add((ticker) => {
     drawCells(d);
     drawGui(d);
 
-    if (elapsed-lastHitTime>5 && elapsed-lastLaunchTime>7 && ballsOut.length>0) ballSpdB=ballSpdBFast;
-    else ballSpdB=ballSpdBNormal;
-    ballSpd=ballSpdB*unit;
+    //console.log((elapsed-lastHitTime)+" "+(elapsed-lastLaunchTime));
+    if (elapsed-lastHitTime>1 && elapsed-lastLaunchTime>6 && ballsOut.length>0)
+        ballSpdB=ballSpdBFaster;
+    else if ((elapsed-lastHitTime>1 || elapsed-lastLaunchTime>6) && elapsed-lastLaunchTime>3 && ballsOut.length>0)
+        ballSpdB=ballSpdBFast;
+    else
+        ballSpdB=ballSpdBNormal;
+    ballSpd=ballSpdB*unit*(1+(ballsIn+ballsOut.length)/200);
     
     //if (ticks%60==0)
         //console.log(window.performance.memory);
 });
 
 initAll();
+//*/
