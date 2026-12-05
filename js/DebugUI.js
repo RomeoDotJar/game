@@ -8,8 +8,8 @@ class DebugUI {
     this.container = document.createElement('div');
     Object.assign(this.container.style, {
       position: 'fixed',
-      top: '10px',
-      left: '10px',
+      bottom: '10px',
+      right: '10px',
       padding: '8px 12px',
       backgroundColor: 'rgba(0, 0, 0, 0.7)',
       color: '#00FF00',

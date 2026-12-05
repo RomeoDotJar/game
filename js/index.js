@@ -1,6 +1,6 @@
 //const PIXI = require('pixi.js')
 
-const version = 'v1.14';
+const version = 'v1.14.1';
 console.log(version);
 
 const app = new PIXI.Application()
@@ -13,6 +13,32 @@ await app.init({
 });
 //console.log(document.body.getElementsByClassName('canvas'))
 document.body.appendChild(app.canvas);
+
+const pieceOfMyMind = [
+    "dGhhbmsgeW91IGZvciB3aGF0IEkgaGF2ZSBiZWNvbWUsIFJvbWVv",
+    "aSBhbSBzbyBnbGFkIHdlJ3JlIHN0aWxsIGdvaW5n",
+    "dGltZXMgaGF2ZSBiZWVuIGFzIGhhcmQgYXMgdGhleSBjYW4gZ2V0",
+    "eWV0IGkgYW0gc3RpbGwgdGhlIHNhbWUsIGknbSBSb21lbw==",
+    "aSB0aGluayBpIGhhdmUgZnJpZW5kcw==",
+    "aXNuJ3QgdGhhdCBncmVhdD8=",
+    "Li4u",
+    "eW91IGtub3csIHdoYXQuIGl0IGlzIQ==",
+    "YnV0IGkgc3RpbGwgIGZlZWw=",
+    "ICBsaWtlIHNvbWV0aGluZyBpcyBtaXNzaW5nPw==",
+    "aSBrbm93IHdoYXQgaSdtIG1pc3NpbmcsIGFuZCBpIGRvbid0IGtub3cgaG93IGknbGwgZ2V0IGl0",
+    "aSB3aXNoIHRvIGJlIGdyZWF0IG9uZSBkYXk=",
+    "aSB3aXNoIGZvciBwZW9wbGUgdG8gbG92ZSBhbmQgY2hlcmlzaCBteSB3b3Jr",
+    "bm90IGp1c3QgYmVjYXVzZSB0aGV5IHdhbnQgbWUgdG8gZmVlbCBiZXR0ZXI=",
+    "YnV0IGJlY2F1c2UgdGhleSBhY3R1YWxseSBsaWtlIHdoYXQgaSBtYWRl",
+    "YmVjYXVzZSB0aGV5IGFjdHVhbGx5IGxpa2Ugd2hhdCBpIGFtIEFTIEkgQU0=",
+    "cmF0aGVyIHRoYW4gd2hhdCBpIGFtIFRPIFRIRU0=",
+    "aSBuZXZlciBoYWQgdGhhdA==",
+    "ZWFjaCBhdHRlbXB0IHRvIGRvIGFueXRoaW5nIG1lYW5pbmd1bA==",
+    "YmFja2ZpcmVk",
+    "c28gYXQgc29tZSBwb2ludCBpIHN0YXJ0ZWQgdHJ5aW5nIGxlc3MgYW5kIGxlc3M=",
+    "YnV0IG1heWJl",
+    "aSdsbCBiZSBhIGJpZyBzaG90IG9uZSBkYXk=",
+];
 
 function w(f) {
     return app.canvas.width*f
@@ -419,6 +445,7 @@ function setupText() {
     updateText();
 }
 
+debugUI.updateField("Made by", "RomeoDotPy");
 function launch() {
     if (ballsIn>0 && Math.abs(aimVector[0])+Math.abs(aimVector[1])>50 && toBeLaunched[2]<=0) {
         toBeLaunched = [-aimVector[0],-aimVector[1],ballsIn];
@@ -427,6 +454,14 @@ function launch() {
         rtaTick++;
     }
     aimVector = [0,0];
+
+    if (Math.random() <= 1/512) {
+        const what = Math.floor(Math.random()*pieceOfMyMind.length);
+        debugUI.updateField("Made by",what+". "+atob(pieceOfMyMind[what]));
+        setTimeout(() => {
+            debugUI.updateField("Made by", "RomeoDotPy");
+        }, 10000);
+    }
 }
 
 function aim() {
